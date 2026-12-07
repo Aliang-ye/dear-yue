@@ -1,0 +1,1 @@
+{"name":"dear-yue","private":true,"version":"2.0.0","scripts":{"build":"node scripts/build.cjs","preview":"node scripts/serve.cjs"},"dependencies":{"esbuild":"0.28.2","three":"0.187.0"}}
