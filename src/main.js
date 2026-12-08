@@ -307,8 +307,14 @@ function renderAt(t){
 function currentTime(now){
   if(previewHold!==null)return previewHold;
   if(!playing)return 0;
-  if(audioStarted&&!audio.ended)return audio.currentTime;
-  if(endStart)return audio.currentTime+(now-endStart)/1000;
+  // Keep the opening synchronized, then let the finished scene continue
+  // independently so looping music never restarts the tree or snowfall.
+  if(endStart)return (now-endStart)/1000;
+  if(audioStarted){
+    const musicTime=audio.currentTime;
+    if(musicTime>=18)endStart=now-musicTime*1000;
+    return musicTime;
+  }
   return (now-wallStart)/1000;
 }
 function frame(now){renderAt(currentTime(now));requestAnimationFrame(frame);}
@@ -323,7 +329,6 @@ function restart(){
 }
 startButton.addEventListener('click',restart);replayButton.addEventListener('click',restart);
 audio.addEventListener('playing',()=>{audioStarted=true;wallStart=performance.now()-audio.currentTime*1000;});
-audio.addEventListener('ended',()=>{endStart=performance.now();});
 soundButton.addEventListener('click',()=>{
   if(!audioStarted&&playing){audio.play().then(()=>{audioStarted=true;soundButton.textContent='声音开启';}).catch(()=>{});return;}
   audio.muted=!audio.muted;soundButton.textContent=audio.muted?'声音关闭':'声音开启';
