@@ -308,7 +308,7 @@ function currentTime(now){
   if(previewHold!==null)return previewHold;
   if(!playing)return 0;
   if(audioStarted&&!audio.ended)return audio.currentTime;
-  if(endStart)return 19.8+(now-endStart)/1000;
+  if(endStart)return audio.currentTime+(now-endStart)/1000;
   return (now-wallStart)/1000;
 }
 function frame(now){renderAt(currentTime(now));requestAnimationFrame(frame);}
