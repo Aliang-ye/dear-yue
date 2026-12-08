@@ -46,11 +46,11 @@ let time = 0, playing = false, wallStart = 0, endStart = 0, audioStarted = false
 let dragAngle = 0, dragStart = null, pointerX = 0, smoothedX = 0;
 const shared = {
   uTime: { value: 0 }, uFocal: { value: 1000 }, uPixelRatio: { value: 1 },
-  uShift: { value: new THREE.Vector2() }, uOrbit: { value: 0 }
+  uShift: { value: new THREE.Vector2() }, uOrbit: { value: 0 }, uPortrait: { value: 0 }
 };
 
 const vertexShader = /* glsl */`
-  uniform float uTime, uFocal, uPixelRatio, uOrbit, uMode;
+  uniform float uTime, uFocal, uPixelRatio, uOrbit, uMode, uPortrait;
   uniform vec2 uShift;
   attribute float aSize, aPhase, aTrail, aHero;
   attribute vec3 aVelocity;
@@ -113,13 +113,23 @@ const vertexShader = /* glsl */`
       p+=vec3(uShift.x,uShift.y,0.);
       intensity=1.1;
     } else {
-      p.y=mod(p.y-uTime*(.08+aTrail*.22)+30.,30.)-9.;
-      p.x+=sin(uTime*.12+phase)*.12;
-      alpha=(.1+.23*pow(.5+.5*sin(phase+uTime*.6),4.))*(.2+.8*ease((uTime-6.)/3.));
-      intensity=.8;
+      // Snow begins only once the tree has formed, and continues after the music.
+      float snowTime=max(0.,uTime-7.6);
+      p.y=mod(position.y+9.-snowTime*(.32+aTrail*.66),30.)-9.;
+      p.x+=sin(snowTime*.48+phase)*(.18+aTrail*.35)
+        +sin(snowTime*.16+phase*1.7)*.45;
+      alpha=ease(snowTime/2.2)*(.34+aTrail*.38);
+      alpha*=.86+.14*sin(phase+snowTime*.7);
+      intensity=.78;
     }
     vec4 mv=modelViewMatrix*vec4(p,1.);
     gl_Position=projectionMatrix*mv;
+    if(uMode>3.5){
+      vec2 screen=gl_Position.xy/gl_Position.w;
+      float textArea=mix(smoothstep(.12,.48,screen.x),1.-smoothstep(-.32,-.02,screen.y),uPortrait);
+      alpha*=1.-textArea*.62;
+      alpha*=smoothstep(-9.,-6.,p.y)*(1.-smoothstep(19.,21.,p.y));
+    }
     gl_PointSize=clamp(size*uFocal/max(1.,-mv.z),1.,48.*uPixelRatio);
     vAlpha=alpha;
     vColor*=intensity;
@@ -127,12 +137,19 @@ const vertexShader = /* glsl */`
 `;
 
 const fragmentShader = /* glsl */`
+  uniform float uMode;
   varying vec3 vColor;
   varying float vAlpha,vHero;
   void main() {
     vec2 q=gl_PointCoord-.5;
     float r=length(q);
     if(r>.5||vAlpha<.002)discard;
+    if(uMode>3.5){
+      // Soft flakes, not the sharp star sprites used by the fireworks.
+      float flake=(1.-smoothstep(.08,.47,r))*.85;
+      gl_FragColor=vec4(vColor,flake*vAlpha);
+      return;
+    }
     float core=exp(-r*r*72.);
     float halo=exp(-r*r*18.)*.17;
     float vertical=exp(-abs(q.x)*100.)*pow(max(0.,1.-abs(q.y)*2.),2.);
@@ -198,7 +215,15 @@ for(let i=0;i<1800;i++) {
 }
 cloud(ground,3);
 const snow=[];
-for(let i=0;i<430;i++)snow.push({pos:[(random()-.5)*43,random()*30-9,(random()-.5)*24],color:new THREE.Color('#c6cbdf').toArray(),size:.018+random()**5*.09,hero:i%40===0?.65:0});
+for(let i=0;i<860;i++){
+  const layer=i%10;
+  const near=layer===0;
+  const z=near?8+random()*5:layer<4?random()*9-1:-14+random()*12;
+  snow.push({pos:[(random()-.5)*46,random()*30-9,z],
+    color:new THREE.Color('#edf3ff').toArray(),
+    size:near?.10+random()*.065:layer<4?.055+random()*.045:.035+random()*.03,
+    trail:near?.6+random()*.4:.15+random()*.6,hero:0});
+}
 cloud(snow,4);
 
 // Soft floor illumination and a restrained atmosphere, both below the bloom threshold.
@@ -233,6 +258,7 @@ const rimLight=new THREE.PointLight(0xffc2de,5,14);rimLight.position.set(1,3,5);
 
 function resize(){
   const w=innerWidth,h=innerHeight;portrait=w/h<.85;
+  shared.uPortrait.value=portrait?1:0;
   const dpr=Math.min(devicePixelRatio||1,portrait?1.4:1.65);
   renderer.setPixelRatio(dpr);renderer.setSize(w,h,false);composer.setPixelRatio(dpr);composer.setSize(w,h);
   camera.aspect=w/h;
